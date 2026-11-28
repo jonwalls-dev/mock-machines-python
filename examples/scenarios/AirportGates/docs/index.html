@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AirportGates — Mock Machines Scenario</title>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #1a1a2e; --accent: #3a86ff; --accent2: #8338ec;
+    --green: #06d6a0; --amber: #f4a261; --gray: #6c757d;
+    --card-bg: #fff; --card-border: #e0e0e0; --code-bg: #f0f0f5;
+    --font: "Inter", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--fg);
+         line-height: 1.7; max-width: 1060px; margin: 0 auto; padding: 2rem 1.5rem; }
+  h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+  h2 { font-size: 1.5rem; margin-top: 2.5rem; margin-bottom: 0.75rem;
+       border-bottom: 2px solid var(--accent); padding-bottom: 0.25rem; }
+  h3 { font-size: 1.15rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: var(--accent2); }
+  p { margin-bottom: 0.75rem; }
+  .subtitle { color: var(--gray); font-size: 1.05rem; margin-bottom: 2rem; }
+  table { border-collapse: collapse; margin: 0.75rem 0; width: 100%; font-size: 0.95rem; }
+  th, td { border: 1px solid var(--card-border); padding: 0.45rem 0.7rem; text-align: left;
+           vertical-align: top; }
+  th { background: var(--code-bg); font-weight: 600; }
+  td.term { font-weight: 600; white-space: nowrap; }
+  code { font-family: var(--mono); font-size: 0.9em; background: var(--code-bg);
+         padding: 0.1rem 0.35rem; border-radius: 3px; }
+  pre { font-family: var(--mono); font-size: 0.85rem; background: var(--code-bg);
+        padding: 0.9rem 1.1rem; border-radius: 8px; overflow-x: auto; margin: 0.75rem 0; }
+  .figure { background: var(--card-bg); border: 1px solid var(--card-border);
+            border-radius: 10px; padding: 1rem; margin: 1.25rem 0; overflow-x: auto; }
+  .figure svg { display: block; margin: 0 auto; }
+  .figcaption { color: var(--gray); font-size: 0.9rem; text-align: center; margin-top: 0.5rem; }
+  ul { margin: 0.5rem 0 0.75rem 1.5rem; }
+  li { margin-bottom: 0.2rem; }
+</style>
+</head>
+<body>
+
+<h1>AirportGates</h1>
+<p class="subtitle">Planes, gates and pilots at a hub airport, generated as weighted
+Max-SAT gate and crew assignment instances.
+<br>▶ Worked example: <code>examples/notebooks/airport_maxsat.ipynb</code> solves
+the instances with two exact solvers, PySAT's RC2 Max-SAT solver and OR-Tools CP-SAT,
+and compares them with a first-come plan as volume grows.</p>
+
+<h2>Overview</h2>
+
+<p>Each terminal has three gates. Planes arrive with their pilots, and some of those
+pilots are exhausted. There are also spare pilots who have not been given a plane.
+The airport has to decide which plane parks at which gate and which pilot flies which
+plane. Two planes cannot share a gate, every plane must park somewhere, exhausted crews
+cannot fly, and connecting planes should park next to each other. When there are more
+planes than gates, or not enough rested pilots, not every rule can hold. The best plan
+is then the one that breaks the least important rules: weighted <strong>Max-SAT</strong>.</p>
+
+<p>The scenario only generates the problem. The simulation assigns nothing, and the
+notebook builds the clauses from the tables and solves them.</p>
+
+<h2>Scenario Diagram</h2>
+
+<div class="figure">
+<svg width="1000" height="400" viewBox="0 0 1000 400" font-family="Inter, system-ui, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1a1a2e"/>
+    </marker>
+    <marker id="arrSpawn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#06d6a0"/>
+    </marker>
+    <marker id="arrRef" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6c757d"/>
+    </marker>
+  </defs>
+
+  <!-- Lanes -->
+  <rect x="10" y="50" width="330" height="280" rx="12" fill="#3a86ff" opacity="0.05"/>
+  <rect x="360" y="50" width="340" height="280" rx="12" fill="#1a1a2e" opacity="0.03"/>
+  <rect x="720" y="50" width="270" height="280" rx="12" fill="#f4a261" opacity="0.10"/>
+  <text x="175" y="36" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a2e">Pilot</text>
+  <text x="530" y="36" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a2e">Plane</text>
+  <text x="855" y="36" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a2e">Gate</text>
+  <text x="175" y="68" text-anchor="middle" font-size="10" fill="#6c757d">seeded root (--seed-count)</text>
+  <text x="530" y="68" text-anchor="middle" font-size="10" fill="#6c757d">spawned by its pilot</text>
+  <text x="855" y="68" text-anchor="middle" font-size="10" fill="#6c757d">seed file: 3 terminals × 3 gates</text>
+
+  <!-- Pilot -->
+  <rect x="95" y="95" width="160" height="46" rx="10" fill="#e3f2fd" stroke="#3a86ff" stroke-width="2"/>
+  <text x="175" y="118" text-anchor="middle" font-size="13" font-weight="600">arriving</text>
+  <text x="175" y="133" text-anchor="middle" font-size="9.5" fill="#6c757d">terminal · rested / exhausted</text>
+  <rect x="30" y="235" width="140" height="46" rx="10" fill="#f3e5f5" stroke="#8338ec" stroke-width="2"/>
+  <text x="100" y="263" text-anchor="middle" font-size="13" font-weight="600">flew_in</text>
+  <rect x="185" y="235" width="140" height="46" rx="10" fill="#f3e5f5" stroke="#8338ec" stroke-width="2"/>
+  <text x="255" y="263" text-anchor="middle" font-size="13" font-weight="600">spare</text>
+  <path d="M 150 141 L 110 233" fill="none" stroke="#1a1a2e" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="60" y="190" font-size="10" fill="#6c757d">fly_in (0.75)</text>
+  <path d="M 200 141 L 245 233" fill="none" stroke="#1a1a2e" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="232" y="190" font-size="10" fill="#6c757d">stand_by (0.25)</text>
+
+  <!-- Plane -->
+  <rect x="450" y="95" width="160" height="46" rx="10" fill="#e3f2fd" stroke="#3a86ff" stroke-width="2"/>
+  <text x="530" y="118" text-anchor="middle" font-size="13" font-weight="600">landed</text>
+  <text x="530" y="133" text-anchor="middle" font-size="9.5" fill="#6c757d">terminal (from its pilot)</text>
+  <rect x="450" y="235" width="160" height="46" rx="10" fill="#f3e5f5" stroke="#8338ec" stroke-width="2"/>
+  <text x="530" y="263" text-anchor="middle" font-size="13" font-weight="600">ready</text>
+  <path d="M 530 141 L 530 233" fill="none" stroke="#1a1a2e" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="538" y="190" font-size="10" fill="#6c757d">book_connection</text>
+  <path d="M 610 250 C 680 230, 680 130, 612 118" fill="none" stroke="#6c757d" stroke-width="1.3" stroke-dasharray="1 3" marker-end="url(#arrRef)"/>
+  <text x="560" y="310" font-size="10" fill="#6c757d">connection → another Plane in the terminal</text>
+
+  <!-- Spawn -->
+  <path d="M 150 141 C 250 175, 360 150, 448 125" fill="none" stroke="#06d6a0" stroke-width="2" stroke-dasharray="2 4" marker-end="url(#arrSpawn)"/>
+  <text x="300" y="150" font-size="10" fill="#06d6a0" font-weight="600">⤳ spawns Plane (pilot: self)</text>
+
+  <!-- Gate -->
+  <rect x="775" y="140" width="160" height="46" rx="10" fill="#fff3e0" stroke="#f4a261" stroke-width="2"/>
+  <text x="855" y="163" text-anchor="middle" font-size="13" font-weight="600">open</text>
+  <text x="855" y="178" text-anchor="middle" font-size="9.5" fill="#6c757d">code · terminal · position</text>
+  <text x="855" y="215" text-anchor="middle" font-size="10" fill="#6c757d">gates 1-2-3 in a row;</text>
+  <text x="855" y="229" text-anchor="middle" font-size="10" fill="#6c757d">neighbours are adjacent</text>
+
+  <!-- Legend -->
+  <rect x="20" y="344" width="960" height="44" rx="8" fill="#f0f0f5"/>
+  <line x1="40" y1="366" x2="80" y2="366" stroke="#1a1a2e" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="88" y="370" font-size="11" fill="#1a1a2e">transition</text>
+  <line x1="170" y1="366" x2="210" y2="366" stroke="#06d6a0" stroke-width="2" stroke-dasharray="2 4" marker-end="url(#arrSpawn)"/>
+  <text x="218" y="370" font-size="11" fill="#1a1a2e">spawn</text>
+  <line x1="290" y1="366" x2="330" y2="366" stroke="#6c757d" stroke-width="1.3" stroke-dasharray="1 3" marker-end="url(#arrRef)"/>
+  <text x="338" y="370" font-size="11" fill="#1a1a2e">set_reference</text>
+  <rect x="450" y="355" width="24" height="22" rx="6" fill="#e3f2fd" stroke="#3a86ff" stroke-width="1.5"/>
+  <text x="482" y="370" font-size="11" fill="#1a1a2e">initial state</text>
+  <rect x="580" y="355" width="24" height="22" rx="6" fill="#f3e5f5" stroke="#8338ec" stroke-width="1.5"/>
+  <text x="612" y="370" font-size="11" fill="#1a1a2e">terminal state</text>
+</svg>
+<p class="figcaption">Two turns build the data set. On the first, each pilot flies in a plane
+or stands by as a spare. On the second, each plane books its connection. Gates are
+fixed and never assigned in the simulation.</p>
+</div>
+
+<h2>A sample run</h2>
+
+<div class="figure">
+<svg width="960" height="370" viewBox="0 0 960 370" font-family="Inter, system-ui, sans-serif" role="img" aria-label="Gates, planes and spare pilots per terminal in one generated run">
+  <text x="10" y="40" font-size="13" font-weight="700" fill="#1a1a2e">Terminal A</text>
+  <text x="10" y="56" font-size="10" fill="#6c757d">4 planes · 3 gates</text>
+  <text x="10" y="70" font-size="10" fill="#6c757d">2 spare pilots</text>
+  <rect x="150" y="26" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="173" y="51" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">A1</text>
+  <rect x="202" y="26" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="225" y="51" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">A2</text>
+  <rect x="254" y="26" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="277" y="51" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">A3</text>
+  <g><title>Plane 1: pilot 9 (rested), connects to plane 2</title><rect x="330" y="26" width="66" height="40" rx="5" fill="#2a78d6"/><text x="363" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">plane 1</text><text x="363" y="58" text-anchor="middle" font-size="9" fill="#fff">pilot 9</text></g>
+  <g><title>Plane 2: pilot 12 (rested), connects to plane 1</title><rect x="404" y="26" width="66" height="40" rx="5" fill="#2a78d6"/><text x="437" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">plane 2</text><text x="437" y="58" text-anchor="middle" font-size="9" fill="#fff">pilot 12</text></g>
+  <g><title>Plane 4: pilot 2 (rested), connects to plane 6</title><rect x="478" y="26" width="66" height="40" rx="5" fill="#2a78d6"/><text x="511" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">plane 4</text><text x="511" y="58" text-anchor="middle" font-size="9" fill="#fff">pilot 2</text></g>
+  <g><title>Plane 6: pilot 10 (rested), connects to plane 4</title><rect x="552" y="26" width="66" height="40" rx="5" fill="#2a78d6"/><text x="585" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">plane 6</text><text x="585" y="58" text-anchor="middle" font-size="9" fill="#fff">pilot 10</text></g>
+  <g><title>Spare pilot 3 (rested)</title><rect x="330" y="74" width="66" height="26" rx="5" fill="#fff" stroke="#2a78d6" stroke-width="2"/><text x="363" y="91" text-anchor="middle" font-size="10" fill="#1a1a2e">spare 3</text></g>
+  <g><title>Spare pilot 7 (rested)</title><rect x="404" y="74" width="66" height="26" rx="5" fill="#fff" stroke="#2a78d6" stroke-width="2"/><text x="437" y="91" text-anchor="middle" font-size="10" fill="#1a1a2e">spare 7</text></g>
+  <text x="10" y="150" font-size="13" font-weight="700" fill="#1a1a2e">Terminal B</text>
+  <text x="10" y="166" font-size="10" fill="#6c757d">1 planes · 3 gates</text>
+  <text x="10" y="180" font-size="10" fill="#6c757d">3 spare pilots</text>
+  <rect x="150" y="136" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="173" y="161" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">B1</text>
+  <rect x="202" y="136" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="225" y="161" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">B2</text>
+  <rect x="254" y="136" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="277" y="161" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">B3</text>
+  <g><title>Plane 7: pilot 5 (rested)</title><rect x="330" y="136" width="66" height="40" rx="5" fill="#2a78d6"/><text x="363" y="154" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">plane 7</text><text x="363" y="168" text-anchor="middle" font-size="9" fill="#fff">pilot 5</text></g>
+  <g><title>Spare pilot 1 (rested)</title><rect x="330" y="184" width="66" height="26" rx="5" fill="#fff" stroke="#2a78d6" stroke-width="2"/><text x="363" y="201" text-anchor="middle" font-size="10" fill="#1a1a2e">spare 1</text></g>
+  <g><title>Spare pilot 8 (rested)</title><rect x="404" y="184" width="66" height="26" rx="5" fill="#fff" stroke="#2a78d6" stroke-width="2"/><text x="437" y="201" text-anchor="middle" font-size="10" fill="#1a1a2e">spare 8</text></g>
+  <g><title>Spare pilot 11 (rested)</title><rect x="478" y="184" width="66" height="26" rx="5" fill="#fff" stroke="#2a78d6" stroke-width="2"/><text x="511" y="201" text-anchor="middle" font-size="10" fill="#1a1a2e">spare 11</text></g>
+  <text x="10" y="260" font-size="13" font-weight="700" fill="#1a1a2e">Terminal C</text>
+  <text x="10" y="276" font-size="10" fill="#6c757d">2 planes · 3 gates</text>
+  <text x="10" y="290" font-size="10" fill="#6c757d">0 spare pilots</text>
+  <rect x="150" y="246" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="173" y="271" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">C1</text>
+  <rect x="202" y="246" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="225" y="271" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">C2</text>
+  <rect x="254" y="246" width="46" height="40" rx="5" fill="#fff3e0" stroke="#f4a261" stroke-width="1.5"/>
+  <text x="277" y="271" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a2e">C3</text>
+  <g><title>Plane 3: pilot 6 (rested)</title><rect x="330" y="246" width="66" height="40" rx="5" fill="#2a78d6"/><text x="363" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">plane 3</text><text x="363" y="278" text-anchor="middle" font-size="9" fill="#fff">pilot 6</text></g>
+  <g><title>Plane 5: pilot 4 (rested), connects to plane 3</title><rect x="404" y="246" width="66" height="40" rx="5" fill="#2a78d6"/><text x="437" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">plane 5</text><text x="437" y="278" text-anchor="middle" font-size="9" fill="#fff">pilot 4</text></g>
+  <rect x="150" y="350" width="12" height="12" rx="2" fill="#2a78d6"/><text x="168" y="360" font-size="11" fill="#1a1a2e">pilot rested</text><rect x="260" y="350" width="12" height="12" rx="2" fill="#eb6834"/><text x="278" y="360" font-size="11" fill="#1a1a2e">pilot exhausted</text><rect x="385" y="350" width="12" height="12" rx="2" fill="#fff" stroke="#6c757d" stroke-width="1.5"/><text x="403" y="360" font-size="11" fill="#1a1a2e">spare pilot (outline = rest)</text>
+</svg>
+<p class="figcaption">One run with 12 pilots. Hover a plane for its pilot and connection.
+A terminal with more planes than gates cannot park every plane, and a plane with an
+exhausted pilot needs a spare, if its terminal has one.</p>
+</div>
+
+<h2>The Model in Engine Terms</h2>
+
+<table>
+  <tr><th>Machine</th><th>Role</th><th>Seeding</th></tr>
+  <tr><td class="term">Pilot</td>
+      <td>Samples a weighted <code>terminal</code> and <code>rest</code> (rested /
+      exhausted). Its first event either spawns a Plane (<code>fly_in</code>, 0.75) or
+      leaves it as a spare (<code>stand_by</code>, 0.25).</td>
+      <td><code>--seed-count</code></td></tr>
+  <tr><td class="term">Plane</td>
+      <td>References the pilot who flew it in and inherits their terminal. Its first
+      event sets <code>connection</code> to a Plane in the same terminal
+      (<code>match_field: terminal</code>), which can be itself.</td>
+      <td>spawned</td></tr>
+  <tr><td class="term">Gate</td>
+      <td>Passive: <code>code</code>, <code>terminal</code> and <code>position</code> from
+      the seed file.</td>
+      <td>seed file (9)</td></tr>
+</table>
+
+<h2>From a run to Max-SAT</h2>
+
+<p>The notebook turns each terminal into one instance. The variables are
+<code>F[p,g]</code> (plane p parks at gate g) and <code>P[k,p]</code> (pilot k flies
+plane p, for the plane's own pilot and the terminal's spares):</p>
+
+<table>
+  <tr><th>Rule</th><th>Clause</th><th>Weight</th></tr>
+  <tr><td class="term">A: one plane per gate</td><td>¬F[p,g] ∨ ¬F[q,g]</td><td>hard</td></tr>
+  <tr><td class="term">One gate per plane</td><td>¬F[p,g] ∨ ¬F[p,h]</td><td>hard</td></tr>
+  <tr><td class="term">B: every plane parks</td><td>F[p,g₁] ∨ F[p,g₂] ∨ F[p,g₃]</td><td>1000</td></tr>
+  <tr><td class="term">Every plane has a pilot</td><td>P[k₁,p] ∨ P[k₂,p] ∨ …</td><td>hard</td></tr>
+  <tr><td class="term">One plane per pilot</td><td>¬P[k,p] ∨ ¬P[k,q]</td><td>hard</td></tr>
+  <tr><td class="term">Labor law</td><td>¬P[k,p] for an exhausted pilot k</td><td>1000</td></tr>
+  <tr><td class="term">C: connections park next to each other</td><td>¬F[p,g] ∨ F[q,h] ∨ F[q,h′], h and h′ adjacent to g</td><td>10</td></tr>
+</table>
+
+<h2>Taxonomy</h2>
+
+<table>
+  <tr><th>Dimension</th><th>Sampling</th><th>Notes</th></tr>
+  <tr><td class="term">terminal</td><td>distribution</td><td>A 0.5 · B 0.3 · C 0.2, sampled on the Pilot and inherited by their Plane. Sets each terminal's instance size. Gates take theirs from the seed file.</td></tr>
+  <tr><td class="term">rest</td><td>distribution</td><td>rested 0.7 · exhausted 0.3, on the Pilot.</td></tr>
+</table>
+
+<h2>Running It</h2>
+
+<pre>uv run mm run examples/scenarios/AirportGates/AirportGates.yaml --turns 2 --seed-count 12 --out results/
+
+# Planes, exhausted pilots and spares per terminal
+duckdb -c "SELECT terminal,
+                  count(*) FILTER (current_state = 'flew_in')                      AS planes,
+                  count(*) FILTER (current_state = 'flew_in' AND rest = 'exhausted') AS exhausted,
+                  count(*) FILTER (current_state = 'spare')                        AS spares
+           FROM pilot GROUP BY 1 ORDER BY 1;" results/run/experiments/&lt;id&gt;/AirportGates.duckdb</pre>
+
+<p>Pilots seed from <code>--seed-count</code>. Gates always come from
+<code>seed/Gate.csv</code>. From Python, <code>mm.load</code> / <code>reset(n)</code> /
+<code>step(2)</code> / <code>observe()</code> give the same tables as Arrow.</p>
+
+</body>
+</html>

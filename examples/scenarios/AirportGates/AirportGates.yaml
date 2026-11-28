@@ -1,0 +1,114 @@
+# AirportGates — generates weighted Max-SAT gate and crew assignment instances.
+#
+# Three terminals (A, B, C) each have three gates in a row, seeded from
+# seed/Gate.csv (`position` 1-3; neighbouring positions are adjacent). Pilots are
+# seeded with a weighted terminal and are either rested or exhausted. Most pilots
+# fly in a Plane, so every Plane has a pilot when it is created; the rest start as
+# spare pilots with no plane. Each Plane books its connecting passengers onto
+# another Plane in the same terminal.
+#
+# Nothing is assigned in the simulation. At the end of a run each terminal's
+# planes, gates and pilots are one assignment problem: which plane at which gate
+# and which pilot flies which plane. See
+# examples/notebooks/airport_maxsat.ipynb. The Pilot count (the seed count)
+# controls the volume; the terminal weights spread it, so one run gives instances
+# of several sizes.
+#
+#   mm run examples/scenarios/AirportGates/AirportGates.yaml --turns 2 --seed-count 10 --out results/
+
+type: mock_machines_scenario
+name: AirportGates
+metadata:
+  display_name: Airport Gates
+  description: Planes, gates and pilots at a hub airport, generating weighted Max-SAT gate and crew assignment instances for optimization benchmarks.
+  context: |
+    Pilots are seeded with a weighted terminal and a rested or exhausted state.
+    Most fly in a Plane, which inherits their terminal; the rest start as spare
+    pilots with no plane. Each Plane books connecting passengers onto another
+    Plane in its terminal. Gates come from a seed file, three per terminal in a
+    row. Each terminal's planes, gates and pilots form a weighted Max-SAT problem
+    whose size follows the terminal's weight.
+  category: Optimization
+  tags: [Aviation, Scheduling, MaxSAT, Optimization]
+  domain: Transport
+  author: Jon Walls
+  version: "0.1"
+
+taxonomy:
+  terminal:
+    distribution:
+      A: 0.5
+      B: 0.3
+      C: 0.2
+
+  rest:
+    distribution:
+      rested: 0.7
+      exhausted: 0.3
+
+state_machines:
+
+  # Nine gates from seed/Gate.csv. Passive: the gate plan is the optimizer's output.
+  Gate:
+    load_file: 'seed/Gate.csv'
+    init_state: open
+    fields:
+      dimensions:
+        - { name: code, func: default, init: '' }
+      taxonomy:
+        - { name: terminal, func: random }
+      counters:
+        - { name: position, func: default, init: 0 }
+    states:
+      open:
+        terminal: true
+
+  # Seeded seedCount times. On its first turn a pilot either flies in a Plane
+  # or starts as a spare pilot with no plane.
+  Pilot:
+    spawn: { seed: 1 }
+    init_state: arriving
+    fields:
+      taxonomy:
+        - { name: terminal, func: random }
+        - { name: rest, func: random }
+    states:
+      arriving:
+        events:
+          - name: fly_in
+            actions:
+              - { type: new_entity, entity: Plane, references: { pilot: self } }
+              - { type: transition, state: flew_in }
+          - name: stand_by
+            actions:
+              - { type: transition, state: spare }
+        probabilities:
+          #  [stay, fly_in, stand_by]
+          - [0.0, 0.75, 0.25]
+      flew_in:
+        terminal: true
+      spare:
+        terminal: true
+
+  # Spawned by its Pilot. On its first turn it books its connecting passengers
+  # onto another Plane in the terminal.
+  Plane:
+    init_state: landed
+    reference:
+      - { name: pilot, entity: Pilot }
+      - { name: connection, entity: Plane }
+    fields:
+      taxonomy:
+        - { name: terminal, func: inherit }
+    states:
+      landed:
+        events:
+          - name: book_connection
+            actions:
+              - { type: set_reference, reference: connection, entity: Plane, match_field: terminal }
+              - { type: transition, state: ready }
+        probabilities:
+          #  [stay, book_connection]
+          - [0.0, 1.0]
+      ready:
+        terminal: true

@@ -1,11 +1,10 @@
 # OnlineShopping Simulation
-# Exercises all CON-266 message handling features: handlers, emit_message,
+# Exercises the message handling features: handlers, emit_message,
 # set_reference, new_entity references block, product catalog, field families,
 # bracket expressions, explicit operators, first-match-wins branching.
 #
 # Entities: Customer (root), Warehouse (root), Order, Line Item, Shipment
-# Scenarios covered: all 7 from the CON-266 scenarios document, plus CON-552
-# one-to-many relationships: Customer → many Order (association) and Order → many
+# Also covers one-to-many relationships: Customer → many Order (association) and Order → many
 # Line Item (composition, passive), created as an atomic same-turn instant
 # composite; order_count via aggregate count, order_total via aggregate sum.
 
@@ -79,6 +78,7 @@ catalog:
 
 state_machines:
   Warehouse:
+    spawn: { seed: 1 }
     init_state: active
     fields:
       taxonomy:
@@ -164,6 +164,7 @@ state_machines:
   # Spawns Orders and provides the region taxonomy they inherit.
 
   Customer:
+    spawn: { seed: 1 }
     init_state: shopping
     # Customer → many Order is an association (one-to-many): Orders self-drive.
     collections:
@@ -172,8 +173,7 @@ state_machines:
       taxonomy:
         - { name: region, func: random }
       counters:
-        # Filled by aggregate count over the orders collection (replaces the old
-        # faked orders_received counter that an Order used to bump remotely).
+        # Filled by aggregate count over the orders collection.
         - { name: order_count, func: default, init: 0 }
       timestamp:
         - { name: joined_at, on: create }
@@ -211,7 +211,7 @@ state_machines:
       # Terminal: no more orders are placed. tally_orders folds the (now stable)
       # orders collection into order_count via aggregate count. Re-tallying every
       # turn is harmless — once every instant-created Order has activated, the
-      # count is the final total, which is what lands in customer.csv.
+      # count is the final total, which is what lands in the customer table.
       closed:
         events:
           - name: tally_orders
@@ -451,7 +451,7 @@ state_machines:
   # passive: it is created, ref-wired, activated, exported and message-driven,
   # but never selected/aged/stepped by the turn loop — its Order drives it.
   #
-  # Its exported table is line_item.csv (the space in "Line Item" sanitizes to an
+  # Its dataset table is line_item (the space in "Line Item" sanitizes to an
   # underscore) with an order_id FK synthesised from the `order` back-reference.
   #
   # line_value is derived at spawn from the sampled product's price

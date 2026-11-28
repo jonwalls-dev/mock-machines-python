@@ -22,7 +22,7 @@ metadata:
     book of orders (price and weight per order) and a van capacity from its seed
     row: a 0/1 knapsack problem whose size follows the region's weight.
   category: Optimization
-  tags: [Ecommerce, Knapsack, Optimization, Quantum]
+  tags: [Ecommerce, Knapsack, Optimization]
   domain: Retail
   author: Jon Walls
   version: "0.1"
@@ -35,8 +35,9 @@ taxonomy:
       east: 0.2
       west: 0.1
 
-# Weights are small integers so the knapsack encodes in few qubits: the Qiskit
-# formulation needs one qubit per item plus log2(capacity) slack qubits.
+# Weights are small whole kilograms: integer-only solvers (dynamic programming,
+# CP-SAT) take them as they are, and a dynamic-programming solver's table is as
+# wide as the van's capacity in kg, so small integers keep it cheap.
 catalog:
   products:
     - { sku: "WIDGET-A", name: "Blue Widget",  price: 29.99, weight_kg: 2, category: electronics }
@@ -72,6 +73,7 @@ state_machines:
 
   # Seeded seedCount times; places exactly one Order and is done.
   Customer:
+    spawn: { seed: 1 }
     init_state: shopping
     fields:
       taxonomy:
@@ -87,8 +89,7 @@ state_machines:
           #  [stay, place_order]
           - [0.0, 1.0]
       done:
-        events: []
-        probabilities: [[1.0]]
+        terminal: true
 
   # One product, no line items. Routed to its region's Warehouse.
   Order:
@@ -115,5 +116,4 @@ state_machines:
           #  [stay, route_to_warehouse]
           - [0.0, 1.0]
       queued:
-        events: []
-        probabilities: [[1.0]]
+        terminal: true

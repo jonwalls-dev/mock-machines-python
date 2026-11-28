@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "copilot": "./src/mm_copilot/graph.py:graph"
+  },
+  "env": ".env"
+}

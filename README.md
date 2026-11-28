@@ -26,7 +26,7 @@ uv add mock-machines
 
 Prebuilt wheels ship the engine shared library and the `mm` CLI binary, so **no
 Go toolchain or C compiler is needed**. Wheels are published for Linux (x86_64,
-aarch64), macOS 12+ (arm64, x86_64), and Windows (x86_64), and one wheel serves
+aarch64), macOS 13+ (arm64, x86_64), and Windows (x86_64), and one wheel serves
 every Python ≥ 3.10.
 
 The distribution is named **`mock-machines`**; the import name is **`mockmachines`**:
@@ -61,6 +61,61 @@ uv add jupyter torch tensorboard
 uv run jupyter lab examples/notebooks/cliffwalking_dqn.ipynb
 ```
 
+## Querying with DuckDB
+
+`observe()` returns `pyarrow` tables, so [DuckDB](https://duckdb.org/docs/api/python/overview)
+can query them with SQL directly, without copying. DuckDB is optional; install it
+with the `duckdb` extra:
+
+```bash
+uv add "mock-machines[duckdb]"
+```
+
+```python
+import duckdb
+import mockmachines as mm
+
+sim = mm.load("examples/scenarios/CliffWalkingRL")
+cells = sim.observe("GridCell")  # pyarrow.Table
+
+# DuckDB reads the local `cells` table by name.
+print(duckdb.sql("SELECT kind, count(*) AS cells FROM cells GROUP BY kind ORDER BY kind"))
+
+# Or keep a snapshot in a DuckDB database file.
+with duckdb.connect("snapshot.duckdb") as con:
+    con.sql("CREATE OR REPLACE TABLE grid_cell AS SELECT * FROM cells")
+```
+
+### The environment
+
+A scenario with an `environment:` block (a grid or a topology) also has an
+environment table: `observe("environment")` returns it, one row per cell, with
+the same columns as the `environment` table of an `mm run` dataset:
+
+- the cell's key: `row` and `col` on a grid; `node`, `x` and `y` on a topology;
+- one column per environment layer, in declaration order;
+- one `occupants_<machine>` column per machine with a tracked location, counting
+  its entities on the cell.
+
+On a topology, `observe("environment_edges")` returns its edges: `from`, `to`,
+then one column per edge attribute. No machine can be named `environment` or
+`environment_edges`, so these names never hide a machine. Observing a table the
+scenario does not have (no `environment:` block, or edges on a grid) raises
+`mockmachines.MockMachinesError`.
+
+```python
+sim = mm.load("path/to/PacManGrid")  # a maze on a 10 x 11 grid
+sim.step(3)
+env = sim.observe("environment")     # pyarrow.Table, 110 rows
+
+print(duckdb.sql("SELECT count(*) AS walls FROM env WHERE wall = 1"))
+print(duckdb.sql("SELECT row, col FROM env WHERE occupants_pacman > 0"))
+```
+
+To export a whole run to a `.duckdb` file instead, use the `mm` CLI below: every
+`mm run` leaves one. That file is in DuckDB 2.0's storage format, so opening it
+needs the `duckdb` package 2.0 or later (Python 3.11 or newer).
+
 ## The `mm` CLI
 
 The wheel also installs `mm`, the engine's command-line runner, for batch runs
@@ -68,17 +123,36 @@ that export their data to disk. The examples ship two scenarios that run on thei
 own, without any Python driving them:
 
 ```bash
-# A bank branch: customers queue, get served by tellers, and leave feedback -> CSV
-uv run mm -run 100 -format csv -out results/ examples/scenarios/ServiceQueue/ServiceQueue.yaml
+# A bank branch: customers queue, get served by tellers, and leave feedback.
+# The run leaves results/run/experiments/<id>/ServiceQueue.duckdb
+uv run mm run examples/scenarios/ServiceQueue/ServiceQueue.yaml --turns 100 --out results/
 
-# An online store: orders, line items, shipments and returns -> Parquet
-uv run mm -run 100 -format parquet -out results/ examples/scenarios/OnlineShopping/OnlineShopping.yaml
+# Its tables as CSV files (or --format parquet / jsonl)
+uv run mm export results/run/experiments/<id> --format csv --out results/csv
+
+# An online store: orders, line items, shipments and returns
+uv run mm run examples/scenarios/OnlineShopping/OnlineShopping.yaml --turns 100 --out results/
 
 uv run mm --help
 ```
 
-Flags come **before** the scenario path. Each run writes one file per machine,
-plus an `event.log`, to `results/run/experiments/<id>/`.
+Each run writes one file, `<scenario>.duckdb` (e.g. `ServiceQueue.duckdb`), to
+`results/run/experiments/<id>/`:
+a table per machine, the environment, the event log (`event_log`) and any
+snapshot tables. `mm export` is how to get them as CSV, Parquet, JSON Lines or
+Arrow files.
+
+## More examples
+
+| Example | What it shows |
+|---|---|
+| [`notebooks/cliffwalking_dqn.ipynb`](https://github.com/jonwalls-dev/mock-machines-python/blob/main/examples/notebooks/cliffwalking_dqn.ipynb) | Train a DQN policy against the `CliffWalkingRL` scenario (PyTorch). |
+| [`notebooks/knapsack_optimisation.ipynb`](https://github.com/jonwalls-dev/mock-machines-python/blob/main/examples/notebooks/knapsack_optimisation.ipynb) | `KnapsackShopping` as a knapsack problem generator: a greedy heuristic against OR-Tools, CP-SAT and SciPy/HiGHS. |
+| [`notebooks/airport_maxsat.ipynb`](https://github.com/jonwalls-dev/mock-machines-python/blob/main/examples/notebooks/airport_maxsat.ipynb) | `AirportGates` as weighted Max-SAT gate and crew assignment problems, solved with PySAT's RC2 and OR-Tools CP-SAT. |
+| [`langchain-copilot/`](https://github.com/jonwalls-dev/mock-machines-python/tree/main/examples/langchain-copilot) | A LangChain/LangGraph agent, traced to LangSmith, that operates the public IT Service Desk scenario through the REST API. It has its own `pyproject.toml` and README. |
+
+Each notebook's first cell lists the packages it needs; `uv add "mock-machines[optimization]"`
+installs everything the two optimisation notebooks use.
 
 ## License
 

@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.3.0
+
+- **Breaking:** the `mm` CLI now takes a command, and its flags are double-dash
+  kebab-case. `mm --help` lists the commands and `mm <command> --help` shows
+  each one's flags and examples. Old invocations fail with a message naming the
+  replacement.
+
+  | Before | Now |
+  |---|---|
+  | `mm -run 100 <scenario>` | `mm run <scenario> --turns 100` |
+  | `mm <scenario>` (validate only) | `mm validate <scenario>` |
+  | `mm -dump <scenario>` | `mm dump <scenario>` |
+  | `mm -analyze <scenario>` | `mm analyze <scenario>` |
+  | `mm -predictScalability <scenario>` | `mm predict <scenario>` |
+  | `-seedCount`, `-noSeedFiles`, `-maxResidentBytes` | `--seed-count`, `--no-seed-files`, `--max-resident-bytes` |
+  | `-eventLog`, `-decisionLog` | `--event-log`, `--decision-log` |
+  | `-logLevel`, `-logFormat`, `-logFile` | `--log-level`, `--log-format`, `--log-file` |
+
+  `--format`, `--out`, `--clock`, `--flush` and `--include-system-columns` keep
+  their names, and flags may now go before or after the scenario path.
+- New `duckdb` extra (`pip install "mock-machines[duckdb]"`): query `observe()`
+  tables with SQL through DuckDB, without copying. See "Querying with DuckDB" in
+  the README.
+- The knapsack notebook no longer uses quantum computing:
+  `examples/notebooks/knapsack_qiskit.ipynb` is replaced by
+  `examples/notebooks/knapsack_optimisation.ipynb`, which compares a greedy
+  heuristic with OR-Tools' knapsack solver, OR-Tools CP-SAT and SciPy's `milp`
+  (HiGHS). No example needs Qiskit any more.
+- New `AirportGates` example scenario (planes, gates and pilots, with docs in
+  `examples/scenarios/AirportGates/docs/index.html`) and a notebook
+  (`examples/notebooks/airport_maxsat.ipynb`) that turns each terminal into a
+  weighted Max-SAT gate and crew assignment problem and solves it with PySAT's
+  RC2 and OR-Tools CP-SAT.
+- New `examples/langchain-copilot`: a LangChain/LangGraph agent, traced to
+  LangSmith, that operates the public IT Service Desk scenario through the REST
+  API.
+- A machine is now seeded by count only when it declares `spawn:`. The
+  `KnapsackShopping` and `OnlineShopping` examples declare it for their
+  customers.
+- New `optimization` extra with the optimisation notebooks' dependencies.
+- `Simulation.observe("environment")` returns a scenario's environment as a
+  `pyarrow` table, one row per cell with its layers and per-machine occupancy,
+  and `observe("environment_edges")` a topology's edges. See "The environment"
+  in the README.
+
 ## 0.2.2
 
 - `Simulation.observe(...).to_pandas()` no longer fails with "Categorical
