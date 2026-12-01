@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- The package version now follows the Mock Machines release it is built from.
+  0.5.0 is built from Mock Machines v0.5.0, the same code as 0.3.0; there are no
+  functional changes.
+
 ## 0.3.0
 
 - **Breaking:** the `mm` CLI now takes a command, and its flags are double-dash
